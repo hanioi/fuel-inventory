@@ -1,0 +1,1348 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>⛽ 유류 재고 관리</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="_tank_data.js"></script>
+<style>
+  body { font-family: -apple-system, "Apple SD Gothic Neo", "Pretendard", sans-serif; -webkit-tap-highlight-color: transparent; }
+  .app { max-width: 520px; margin: 0 auto; min-height: 100vh; background: linear-gradient(180deg, #eef2ff 0%, #f5f7fb 200px, #f5f7fb 100%); }
+
+  /* 새 헤더 */
+  .top-header {
+    background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 60%, #3b82f6 100%);
+    color: #fff; padding: 14px 16px 18px;
+    box-shadow: 0 4px 16px rgba(30,58,138,0.25);
+    position: sticky; top: 0; z-index: 20;
+  }
+  .top-header .title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .top-header .app-name { font-size: 12px; opacity: 0.85; font-weight: 600; letter-spacing: 0.3px; }
+  .top-header .icon-btn {
+    width: 36px; height: 36px; border-radius: 12px;
+    background: rgba(255,255,255,0.18); backdrop-filter: blur(8px);
+    color: #fff; border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s; font-size: 16px;
+  }
+  .top-header .icon-btn:hover { background: rgba(255,255,255,0.28); }
+  .top-header .icon-btn:active { transform: scale(0.94); }
+
+  .date-nav {
+    background: rgba(255,255,255,0.15); backdrop-filter: blur(12px);
+    border-radius: 14px; padding: 6px;
+    display: flex; align-items: center; gap: 4px;
+  }
+  .date-nav .date-btn {
+    background: transparent; border: none; color: #fff;
+    padding: 8px 12px; border-radius: 10px;
+    font-weight: 700; font-size: 14px; cursor: pointer;
+    transition: background 0.15s;
+  }
+  .date-nav .date-btn:hover { background: rgba(255,255,255,0.18); }
+  .date-nav .date-btn:active { background: rgba(255,255,255,0.28); }
+  .date-nav .date-btn.arrow { font-size: 18px; min-width: 36px; padding: 6px; }
+  .date-nav .date-display {
+    flex: 1; text-align: center; padding: 8px 6px;
+    font-weight: 800; font-size: 15px;
+    font-variant-numeric: tabular-nums;
+  }
+  .date-nav .date-display .small { font-size: 11px; opacity: 0.85; font-weight: 600; }
+  .date-nav .today-btn {
+    background: rgba(255,255,255,0.95); color: #1e40af;
+    font-size: 12px; padding: 6px 12px; font-weight: 800;
+    border-radius: 10px;
+  }
+  .date-nav .today-btn:hover { background: #fff; }
+
+  /* 새 탭바 */
+  .tab-bar {
+    background: #fff; padding: 8px 12px;
+    border-bottom: 1px solid #e5e7eb;
+    position: sticky; top: 138px; z-index: 19;
+  }
+  .tab-bar .tabs {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+    background: #f1f5f9; border-radius: 14px; padding: 4px;
+  }
+  .tab-btn {
+    background: transparent; border: none; cursor: pointer;
+    padding: 9px 4px; border-radius: 10px;
+    font-size: 12px; color: #64748b; font-weight: 700;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    transition: all 0.15s;
+  }
+  .tab-btn:hover { color: #1e40af; }
+  .tab-btn .tab-icon { font-size: 18px; line-height: 1; }
+  .tab-btn .tab-label { font-size: 11px; }
+  .tab-btn.tab-active {
+    background: #fff; color: #1e40af;
+    box-shadow: 0 2px 8px rgba(30,64,175,0.12), 0 0 0 1px rgba(30,64,175,0.08);
+  }
+  .vessel-header {
+    background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);
+    color: #fff; border-radius: 16px; padding: 14px 16px;
+    margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between;
+    box-shadow: 0 4px 12px rgba(30,58,138,0.2);
+  }
+  .vessel-header .name { font-size: 18px; font-weight: 800; }
+  .vessel-header .meta { font-size: 11px; opacity: 0.85; margin-top: 2px; }
+  .vessel-header .total .v { font-size: 18px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .vessel-header .total .l { font-size: 10px; opacity: 0.85; text-align: right; }
+  .tank-card {
+    background: #fff; border-radius: 14px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.04);
+    margin-bottom: 10px; overflow: hidden;
+    border-left: 5px solid #cbd5e1;
+    transition: transform 0.12s;
+    cursor: pointer;
+  }
+  .tank-card:active { transform: scale(0.99); }
+  .tank-card.f-LSMGO { border-left-color: #2563eb; }
+  .tank-card.f-MGOD { border-left-color: #d97706; }
+  .tank-card.f-LSFO { border-left-color: #7c3aed; }
+  .tank-card-body { padding: 12px 14px; }
+  .tank-title { font-size: 15px; font-weight: 800; color: #0f172a; }
+  .tank-meta { font-size: 11px; color: #64748b; margin-top: 3px; }
+  .curr-num { font-size: 22px; font-weight: 900; color: #1e3a8a; font-variant-numeric: tabular-nums; }
+  .curr-empty { font-size: 13px; color: #94a3b8; font-weight: 700; }
+  .fill-bar { height: 6px; background: #f1f5f9; border-radius: 3px; overflow: hidden; margin: 10px 0; }
+  .fill { height: 100%; background: linear-gradient(90deg, #3b82f6, #60a5fa); transition: width 0.3s; }
+  .fill.high { background: linear-gradient(90deg, #16a34a, #4ade80); }
+  .fill.low { background: linear-gradient(90deg, #ea580c, #fb923c); }
+  .fill.crit { background: linear-gradient(90deg, #dc2626, #f87171); }
+  .io-grid {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    background: #f8fafc; border-radius: 8px; padding: 6px 0;
+  }
+  .io-col { text-align: center; padding: 0 6px; }
+  .io-col + .io-col { border-left: 1px solid #e2e8f0; }
+  .io-col .lbl { font-size: 10px; color: #94a3b8; margin-bottom: 2px; font-weight: 600; }
+  .io-col .v { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .io-col.in .v { color: #16a34a; }
+  .io-col.out .v { color: #dc2626; }
+  .io-col.prev .v { color: #475569; }
+  .io-col .v.zero { color: #cbd5e1; font-weight: 600; }
+  .fuel-chip { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: 800; }
+  .f-LSMGO.fuel-chip { background: #dbeafe; color: #1e40af; }
+  .f-MGOD.fuel-chip { background: #fef3c7; color: #92400e; }
+  .f-LSFO.fuel-chip { background: #ede9fe; color: #6b21a8; }
+  .f-other.fuel-chip { background: #e5e7eb; color: #374151; }
+  .side-P { background: #fee2e2; color: #991b1b; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 800; }
+  .side-S { background: #dcfce7; color: #166534; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 800; }
+  /* 잠금 화면 */
+  .lock-screen {
+    position: fixed; inset: 0; z-index: 100;
+    background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 60%, #3b82f6 100%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 20px; color: #fff;
+  }
+  .lock-screen.hidden { display: none; }
+  .lock-icon { font-size: 56px; margin-bottom: 8px; opacity: 0.95; }
+  .lock-title { font-size: 22px; font-weight: 800; margin-bottom: 4px; }
+  .lock-sub { font-size: 13px; opacity: 0.85; margin-bottom: 30px; }
+  .pin-display {
+    display: flex; gap: 14px; margin-bottom: 24px;
+  }
+  .pin-dot {
+    width: 18px; height: 18px; border-radius: 50%;
+    background: rgba(255,255,255,0.2);
+    border: 2px solid rgba(255,255,255,0.5);
+    transition: all 0.15s;
+  }
+  .pin-dot.filled { background: #fff; border-color: #fff; transform: scale(1.1); }
+  .pin-display.shake { animation: shake 0.4s; }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-8px); }
+    40%, 80% { transform: translateX(8px); }
+  }
+  .pin-msg { font-size: 13px; min-height: 18px; margin-bottom: 18px; opacity: 0.95; }
+  .pin-msg.error { color: #fecaca; font-weight: 700; }
+  .keypad {
+    display: grid; grid-template-columns: repeat(3, 70px); gap: 12px;
+  }
+  .key {
+    width: 70px; height: 70px; border-radius: 50%;
+    background: rgba(255,255,255,0.15); backdrop-filter: blur(8px);
+    color: #fff; font-size: 26px; font-weight: 700;
+    border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.1s;
+  }
+  .key:hover { background: rgba(255,255,255,0.25); }
+  .key:active { transform: scale(0.92); background: rgba(255,255,255,0.35); }
+  .key.zero { grid-column: 2; }
+  .key.del { background: transparent; font-size: 18px; }
+  .key.del:hover { background: rgba(255,255,255,0.1); }
+
+  .modal { position: fixed; inset: 0; background: rgba(15,23,42,0.65); z-index: 50; display: none; align-items: flex-end; justify-content: center; padding: 0; }
+  .modal.show { display: flex; }
+  @media (min-width: 520px) { .modal { align-items: center; padding: 16px; } }
+  .modal-box {
+    background: #fafbfc; border-radius: 20px 20px 0 0; max-width: 480px; width: 100%;
+    max-height: 92vh; overflow-y: auto;
+    box-shadow: 0 -8px 32px rgba(0,0,0,0.2);
+  }
+  @media (min-width: 520px) { .modal-box { border-radius: 20px; } }
+
+  .md-header {
+    background: #fff; padding: 16px 20px; border-bottom: 1px solid #e5e7eb;
+    display: flex; align-items: center; justify-content: space-between;
+    position: sticky; top: 0; z-index: 5;
+    border-radius: 20px 20px 0 0;
+  }
+  .md-section {
+    background: #fff; border-radius: 12px; padding: 14px;
+    margin: 12px;
+  }
+  .md-section.tinted-prev { background: linear-gradient(135deg, #f8fafc, #f1f5f9); }
+  .md-section.tinted-in { background: linear-gradient(135deg, #f0fdf4, #dcfce7); }
+  .md-section.tinted-out { background: linear-gradient(135deg, #fef2f2, #fee2e2); }
+  .md-section.tinted-calc { background: linear-gradient(135deg, #eff6ff, #dbeafe); }
+  .md-section.highlight {
+    border: 2px solid #3b82f6; background: #fff;
+    box-shadow: 0 4px 16px rgba(59,130,246,0.15);
+  }
+  .md-section .sec-title {
+    font-size: 12px; font-weight: 800; margin-bottom: 10px;
+    display: flex; align-items: center; justify-content: space-between;
+    letter-spacing: 0.3px;
+  }
+  .md-section.tinted-prev .sec-title { color: #475569; }
+  .md-section.tinted-in .sec-title { color: #15803d; }
+  .md-section.tinted-out .sec-title { color: #b91c1c; }
+  .md-section.tinted-calc .sec-title { color: #1e40af; }
+  .md-section.highlight .sec-title { color: #1e40af; font-size: 13px; }
+
+  .input-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .input-group label {
+    display: block; font-size: 11px; color: #64748b;
+    font-weight: 600; margin-bottom: 5px;
+  }
+  .input-group .ig-input {
+    width: 100%; border: 1.5px solid #e2e8f0; border-radius: 10px;
+    padding: 12px 40px 12px 14px; font-size: 15px; font-weight: 600;
+    background: #fff; transition: border 0.15s, box-shadow 0.15s;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    box-sizing: border-box;
+  }
+  .input-group .ig-input:focus {
+    outline: none; border-color: #3b82f6;
+    box-shadow: 0 0 0 3px rgba(59,130,246,0.1);
+  }
+  .input-group .ig-input.text { text-align: left; padding-right: 14px; font-weight: 500; }
+  .input-group { position: relative; }
+  .input-group .ig-suffix-wrap { position: relative; }
+  .input-group .ig-suffix {
+    position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+    color: #94a3b8; font-size: 13px; font-weight: 700;
+    pointer-events: none; letter-spacing: 0.3px;
+  }
+
+  .ev-add-btn {
+    background: #fff; border: 1.5px dashed #cbd5e1; border-radius: 10px;
+    padding: 10px; width: 100%; font-size: 13px; color: #64748b;
+    font-weight: 700; cursor: pointer; transition: all 0.15s;
+  }
+  .ev-add-btn:hover { border-color: #3b82f6; color: #3b82f6; background: #eff6ff; }
+
+  .ev-item {
+    background: #fff; border-radius: 8px; padding: 10px 12px;
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 6px;
+  }
+  .ev-item .amt { font-weight: 800; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .ev-item.in .amt { color: #15803d; }
+  .ev-item.out .amt { color: #b91c1c; }
+  .ev-item .reason { font-size: 11px; color: #64748b; margin-top: 1px; }
+  .ev-item .del {
+    background: transparent; border: none; color: #94a3b8;
+    cursor: pointer; padding: 4px 8px; font-size: 11px;
+    border-radius: 4px;
+  }
+  .ev-item .del:hover { background: #fee2e2; color: #b91c1c; }
+
+  .calc-display {
+    text-align: center; padding: 8px 0;
+  }
+  .calc-display .formula { font-size: 11px; color: #475569; }
+  .calc-display .result {
+    font-size: 26px; font-weight: 900; color: #1e3a8a;
+    font-variant-numeric: tabular-nums; margin-top: 4px;
+  }
+  .calc-display .unit { font-size: 13px; color: #64748b; margin-left: 4px; font-weight: 600; }
+
+  .auto-note {
+    background: #eff6ff; border-radius: 8px; padding: 8px 10px;
+    font-size: 12px; color: #1e40af; margin-top: 8px; font-weight: 600;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .auto-note.warn { background: #fff7ed; color: #c2410c; }
+
+  .md-footer {
+    position: sticky; bottom: 0; background: rgba(255,255,255,0.95);
+    backdrop-filter: blur(12px); padding: 12px;
+    border-top: 1px solid #e5e7eb;
+  }
+  .save-btn {
+    width: 100%; padding: 16px; border-radius: 14px;
+    background: linear-gradient(135deg, #2563eb, #1e40af);
+    color: #fff; font-weight: 800; font-size: 15px;
+    border: none; cursor: pointer; transition: transform 0.1s;
+    box-shadow: 0 6px 20px rgba(37,99,235,0.35);
+  }
+  .save-btn:active { transform: scale(0.98); }
+
+  /* 이벤트 추가 모달 */
+  .ev-box { max-width: 380px !important; }
+  .ev-header {
+    padding: 18px 20px; border-radius: 20px 20px 0 0;
+    color: #fff; font-weight: 800; font-size: 16px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .ev-header.in { background: linear-gradient(135deg, #15803d, #16a34a); }
+  .ev-header.out { background: linear-gradient(135deg, #b91c1c, #dc2626); }
+  .ev-body { padding: 18px 20px; background: #fff; }
+  .ev-amount-wrap {
+    background: #f8fafc; border-radius: 14px; padding: 16px;
+    margin-bottom: 18px; text-align: center;
+    border: 2px solid #e2e8f0;
+    transition: border 0.15s;
+  }
+  .ev-amount-wrap:focus-within { border-color: #3b82f6; background: #fff; }
+  .ev-amount-wrap label {
+    font-size: 11px; color: #64748b; font-weight: 700;
+    display: block; margin-bottom: 8px; letter-spacing: 0.5px;
+  }
+  .ev-amount-input {
+    width: 100%; border: none; background: transparent; outline: none;
+    font-size: 32px; font-weight: 900; text-align: center;
+    color: #0f172a; font-variant-numeric: tabular-nums;
+  }
+  .ev-amount-wrap .unit-hint {
+    font-size: 12px; color: #94a3b8; font-weight: 600; margin-top: 4px;
+  }
+
+  .ev-section-title {
+    font-size: 11px; color: #475569; font-weight: 700;
+    margin-bottom: 8px; letter-spacing: 0.5px;
+  }
+  .reason-chips {
+    display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px;
+  }
+  .reason-chip {
+    padding: 8px 14px; border-radius: 20px;
+    background: #f1f5f9; color: #475569;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+    border: 2px solid transparent; transition: all 0.15s;
+  }
+  .reason-chip:hover { background: #e2e8f0; }
+  .reason-chip.active.in {
+    background: #dcfce7; color: #15803d; border-color: #16a34a;
+  }
+  .reason-chip.active.out {
+    background: #fee2e2; color: #b91c1c; border-color: #dc2626;
+  }
+
+  .ev-memo-input {
+    width: 100%; border: 1.5px solid #e2e8f0; border-radius: 10px;
+    padding: 12px 14px; font-size: 14px;
+    background: #fff; transition: border 0.15s;
+  }
+  .ev-memo-input:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.1); }
+
+  .ev-actions {
+    display: grid; grid-template-columns: 1fr 2fr; gap: 8px;
+    padding: 14px 20px 20px; background: #fff;
+    border-radius: 0 0 20px 20px;
+  }
+  .ev-cancel {
+    padding: 14px; border-radius: 12px;
+    background: #f1f5f9; color: #475569;
+    font-weight: 700; font-size: 14px; border: none; cursor: pointer;
+  }
+  .ev-cancel:hover { background: #e2e8f0; }
+  .ev-confirm {
+    padding: 14px; border-radius: 12px; color: #fff;
+    font-weight: 800; font-size: 15px; border: none; cursor: pointer;
+    transition: transform 0.1s;
+  }
+  .ev-confirm.in { background: linear-gradient(135deg, #16a34a, #15803d); box-shadow: 0 4px 14px rgba(22,163,74,0.35); }
+  .ev-confirm.out { background: linear-gradient(135deg, #dc2626, #b91c1c); box-shadow: 0 4px 14px rgba(220,38,38,0.35); }
+  .ev-confirm:active { transform: scale(0.98); }
+
+  .big-btn { width: 100%; padding: 14px; border-radius: 10px; font-weight: 700; font-size: 15px; }
+  input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+</style>
+</head>
+<body class="bg-gray-100">
+
+<!-- 잠금 화면 -->
+<div id="lock-screen" class="lock-screen">
+  <div class="lock-icon">🔒</div>
+  <div id="lock-title" class="lock-title">PIN 입력</div>
+  <div id="lock-sub" class="lock-sub">4자리 숫자를 입력하세요</div>
+  <div id="pin-display" class="pin-display">
+    <div class="pin-dot"></div>
+    <div class="pin-dot"></div>
+    <div class="pin-dot"></div>
+    <div class="pin-dot"></div>
+  </div>
+  <div id="pin-msg" class="pin-msg"></div>
+  <div class="keypad">
+    <button class="key" data-k="1">1</button>
+    <button class="key" data-k="2">2</button>
+    <button class="key" data-k="3">3</button>
+    <button class="key" data-k="4">4</button>
+    <button class="key" data-k="5">5</button>
+    <button class="key" data-k="6">6</button>
+    <button class="key" data-k="7">7</button>
+    <button class="key" data-k="8">8</button>
+    <button class="key" data-k="9">9</button>
+    <button class="key del" data-k="del">⌫</button>
+    <button class="key zero" data-k="0">0</button>
+  </div>
+</div>
+
+<div class="app flex flex-col min-h-screen">
+  <header class="top-header">
+    <div class="title-row">
+      <div>
+        <div class="app-name">⛽ 유류 재고 관리</div>
+      </div>
+      <button id="btn-today-icon" class="icon-btn" title="오늘로">📅</button>
+    </div>
+    <div class="date-nav">
+      <button id="btn-prev" class="date-btn arrow">‹</button>
+      <div id="header-date" class="date-display">—</div>
+      <button id="btn-next" class="date-btn arrow">›</button>
+      <button id="btn-today" class="date-btn today-btn">오늘</button>
+    </div>
+  </header>
+  <nav class="tab-bar">
+    <div class="tabs">
+      <button data-tab="home" onclick="window.switchTab('home')" class="tab-btn tab-active">
+        <span class="tab-icon">📋</span><span class="tab-label">재고</span>
+      </button>
+      <button data-tab="history" onclick="window.switchTab('history')" class="tab-btn">
+        <span class="tab-icon">📅</span><span class="tab-label">이력</span>
+      </button>
+      <button data-tab="summary" onclick="window.switchTab('summary')" class="tab-btn">
+        <span class="tab-icon">📊</span><span class="tab-label">합계</span>
+      </button>
+      <button data-tab="settings" onclick="window.switchTab('settings')" class="tab-btn">
+        <span class="tab-icon">⚙️</span><span class="tab-label">설정</span>
+      </button>
+    </div>
+  </nav>
+  <main class="flex-1 px-3 py-3 pb-20">
+    <section id="tab-home" class="tab-content">
+      <div id="vessels-container"></div>
+    </section>
+    <section id="tab-history" class="tab-content hidden">
+      <div class="bg-white rounded-xl p-3 mb-3 flex gap-2 items-center">
+        <input type="date" id="hist-from" class="border rounded-lg px-2 py-1 text-sm flex-1">
+        <span>~</span>
+        <input type="date" id="hist-to" class="border rounded-lg px-2 py-1 text-sm flex-1">
+        <button id="hist-export" class="bg-green-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold">📥 엑셀</button>
+      </div>
+      <div id="hist-list"></div>
+    </section>
+    <section id="tab-summary" class="tab-content hidden">
+      <div class="bg-white rounded-xl p-4 mb-3">
+        <div class="text-sm font-bold text-gray-800 mb-3">최신 기준 유종별 총 재고</div>
+        <div id="sum-fuel"></div>
+      </div>
+      <div class="bg-white rounded-xl p-4">
+        <div class="text-sm font-bold text-gray-800 mb-3">선박별 총 재고</div>
+        <div id="sum-vessel"></div>
+      </div>
+    </section>
+    <section id="tab-settings" class="tab-content hidden">
+      <div class="bg-white rounded-xl p-4 space-y-2">
+        <div class="text-sm font-bold text-gray-800 mb-2">🗃️ 데이터 관리</div>
+        <button id="btn-export-xlsx" class="big-btn bg-green-100 text-green-800">💾 전체 데이터 엑셀 내보내기</button>
+        <button id="btn-export-json" class="big-btn bg-gray-100 text-gray-800">💾 백업 JSON 저장</button>
+        <button id="btn-import-json" class="big-btn bg-blue-100 text-blue-800">📂 백업 JSON 불러오기</button>
+        <input type="file" id="json-input" class="hidden" accept=".json">
+        <button id="btn-reset" class="big-btn bg-red-100 text-red-800">⚠ 전체 초기화</button>
+      </div>
+      <div class="bg-white rounded-xl p-4 mt-3 space-y-2">
+        <div class="text-sm font-bold text-gray-800 mb-2">🔒 보안</div>
+        <button id="btn-change-pin" class="big-btn bg-blue-100 text-blue-800">🔑 PIN 변경</button>
+        <button id="btn-lock-now" class="big-btn bg-gray-100 text-gray-800">🔒 지금 잠그기</button>
+      </div>
+      <div class="bg-white rounded-xl p-4 mt-3 text-xs text-gray-600 space-y-1">
+        <div class="font-bold text-gray-800 mb-1">ℹ️ 정보</div>
+        <div>• 기본 선박: 우원1호(8탱크), 우원2호(3탱크)</div>
+        <div>• 데이터 저장: 브라우저 localStorage</div>
+        <div>• 환산 테이블: 우원1호만 적용 (대원1호 PDF 기반)</div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="tank-modal" class="modal">
+  <div class="modal-box">
+    <div class="md-header">
+      <div>
+        <div id="md-title" class="font-bold text-gray-900 text-base">-</div>
+        <div id="md-sub" class="text-xs text-gray-500 mt-0.5">-</div>
+      </div>
+      <button id="md-close" class="text-gray-400 hover:text-gray-700 text-3xl leading-none w-8 h-8">&times;</button>
+    </div>
+
+    <!-- 전일 재고 (입력 가능) -->
+    <div class="md-section tinted-prev">
+      <div class="sec-title">📅 전일 재고 <span id="md-prev-auto" class="text-xs font-normal opacity-70"></span></div>
+      <div class="input-row">
+        <div class="input-group">
+          <label>높이 (cm)</label>
+          <div class="ig-suffix-wrap">
+            <input type="number" id="md-prev-h" step="1" class="ig-input" placeholder="0">
+            <span class="ig-suffix">cm</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <label>리터 (L)</label>
+          <div class="ig-suffix-wrap">
+            <input type="number" id="md-prev-l" step="1" class="ig-input" placeholder="0">
+            <span class="ig-suffix">L</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 입고 -->
+    <div class="md-section tinted-in">
+      <div class="sec-title">➕ 입고 이벤트 <span id="md-in-total-chip" class="text-xs">+0 L</span></div>
+      <div id="md-in-list" class="mb-2"></div>
+      <button id="md-add-in" class="ev-add-btn">+ 입고 추가</button>
+    </div>
+
+    <!-- 출고 -->
+    <div class="md-section tinted-out">
+      <div class="sec-title">➖ 출고 이벤트 <span id="md-out-total-chip" class="text-xs">−0 L</span></div>
+      <div id="md-out-list" class="mb-2"></div>
+      <button id="md-add-out" class="ev-add-btn">+ 출고 추가</button>
+    </div>
+
+    <!-- 계산값 -->
+    <div class="md-section tinted-calc">
+      <div class="sec-title">📐 자동 계산값</div>
+      <div class="calc-display">
+        <div class="formula">전일 + 입고 − 출고</div>
+        <div><span id="md-calc" class="result">0</span><span class="unit">L</span></div>
+      </div>
+    </div>
+
+    <!-- 실측값 (강조) -->
+    <div class="md-section highlight">
+      <div class="sec-title">✅ 금일 재고 (실측값)</div>
+      <div class="input-row">
+        <div class="input-group">
+          <label>높이 (cm)</label>
+          <div class="ig-suffix-wrap">
+            <input type="number" id="md-h" step="1" class="ig-input" placeholder="cm">
+            <span class="ig-suffix">cm</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <label>리터 (L)</label>
+          <div class="ig-suffix-wrap">
+            <input type="number" id="md-l" step="1" class="ig-input" placeholder="L">
+            <span class="ig-suffix">L</span>
+          </div>
+        </div>
+      </div>
+      <div id="md-auto-note" style="display:none;" class="auto-note"></div>
+    </div>
+
+    <!-- 비고 -->
+    <div class="md-section" style="background: #fff;">
+      <div class="sec-title" style="color: #475569;">📝 비고</div>
+      <textarea id="md-note" rows="2" class="ig-input text" placeholder="특이사항 메모..." style="font-size:13px;"></textarea>
+    </div>
+
+    <!-- 저장 버튼 -->
+    <div class="md-footer">
+      <button id="md-save" class="save-btn">💾 저장</button>
+      <button id="md-delete" class="save-btn" style="background: #fee2e2; color: #b91c1c; box-shadow: none; margin-top: 8px; font-weight: 700;">🗑 이 날 기록 모두 삭제</button>
+    </div>
+  </div>
+</div>
+
+<div id="event-modal" class="modal">
+  <div class="modal-box ev-box">
+    <div id="ev-header" class="ev-header in">
+      <span id="ev-icon">➕</span>
+      <span id="ev-title">입고 이벤트 추가</span>
+    </div>
+    <div class="ev-body">
+      <div class="ev-amount-wrap">
+        <label>수량 (리터)</label>
+        <input type="number" id="ev-amt" class="ev-amount-input" placeholder="0" inputmode="numeric">
+        <div class="unit-hint">L 단위로 입력</div>
+      </div>
+
+      <div class="ev-section-title">사유 선택</div>
+      <div id="ev-reasons" class="reason-chips"></div>
+
+      <div class="ev-section-title">메모 (선택사항)</div>
+      <input type="text" id="ev-memo" class="ev-memo-input" placeholder="예: 영수증A, ○○주유소">
+    </div>
+    <div class="ev-actions">
+      <button id="ev-cancel" class="ev-cancel">취소</button>
+      <button id="ev-save" class="ev-confirm in" id-color>추가하기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// =========================================
+// 상수
+// =========================================
+const STORAGE_KEY = "fuel_inventory_v1";
+const IN_REASONS = ["입고(급유)", "이송(입)", "보정+", "기타"];
+const OUT_REASONS = ["출고(납품)", "드레인", "이송(출)", "보정−", "기타"];
+
+// =========================================
+// 유틸
+// =========================================
+function fmt(n, d=0) {
+  if (n == null || isNaN(n)) return "-";
+  return Number(n).toLocaleString("ko-KR", { maximumFractionDigits: d });
+}
+function todayStr() { return new Date().toISOString().slice(0, 10); }
+function addDays(s, d) { const x = new Date(s); x.setDate(x.getDate()+d); return x.toISOString().slice(0,10); }
+function dateLabel(s) {
+  const d = new Date(s); const days = ["일","월","화","수","목","금","토"];
+  return `${d.getMonth()+1}월 ${d.getDate()}일 (${days[d.getDay()]})`;
+}
+function fuelClass(f) {
+  if (!f) return "f-other";
+  if (f.startsWith("LSMGO")) return "f-LSMGO";
+  if (f.startsWith("MGOD")) return "f-MGOD";
+  if (f.startsWith("LSFO")) return "f-LSFO";
+  return "f-other";
+}
+function tankKey(t) { return t.side === "-" ? String(t.num) : `${t.num}-${t.side}`; }
+
+// 환산 테이블 룩업
+function lookupLiter(vesselName, key, cm) {
+  if (typeof TANK_TABLES === "undefined") return null;
+  const tbl = TANK_TABLES[vesselName] && TANK_TABLES[vesselName][key];
+  if (!tbl || tbl.length === 0 || cm == null || isNaN(cm)) return null;
+  if (cm < tbl[0][0] || cm > tbl[tbl.length-1][0]) return null;
+  // 이진 탐색
+  let lo = 0, hi = tbl.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (tbl[mid][0] <= cm) lo = mid; else hi = mid;
+  }
+  if (tbl[lo][0] === cm) return tbl[lo][1] * 1000;
+  if (tbl[hi][0] === cm) return tbl[hi][1] * 1000;
+  // 선형 보간
+  const r = (cm - tbl[lo][0]) / (tbl[hi][0] - tbl[lo][0]);
+  return Math.round((tbl[lo][1] + (tbl[hi][1] - tbl[lo][1]) * r) * 1000);
+}
+function tankMaxLiter(vesselName, key) {
+  if (typeof TANK_TABLES === "undefined") return 0;
+  const tbl = TANK_TABLES[vesselName] && TANK_TABLES[vesselName][key];
+  if (!tbl || tbl.length === 0) return 0;
+  return tbl[tbl.length-1][1] * 1000;
+}
+
+// =========================================
+// 상태
+// =========================================
+let state = { vessels: [], records: {} };
+let currentDate = todayStr();
+let currentTab = "home";
+let activeTankId = null;
+let evType = "in";
+
+function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+function load() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (!raw) return false;
+  try { state = JSON.parse(raw); return true; } catch { return false; }
+}
+function seedDefault() {
+  state = {
+    vessels: [
+      { id: "v1", name: "우원1호", tanks: [
+        { id: "v1-1-P", num: 1, side: "P", fuel: "LSMGO" },
+        { id: "v1-1-S", num: 1, side: "S", fuel: "LSMGO" },
+        { id: "v1-2-P", num: 2, side: "P", fuel: "MGOD(검정)" },
+        { id: "v1-2-S", num: 2, side: "S", fuel: "MGOD(맑음)" },
+        { id: "v1-3-P", num: 3, side: "P", fuel: "LSFO" },
+        { id: "v1-3-S", num: 3, side: "S", fuel: "LSFO" },
+        { id: "v1-4-P", num: 4, side: "P", fuel: "LSFO" },
+        { id: "v1-4-S", num: 4, side: "S", fuel: "LSFO" }
+      ]},
+      { id: "v2", name: "우원2호", tanks: [
+        { id: "v2-1", num: 1, side: "-", fuel: "LSMGO" },
+        { id: "v2-4-P", num: 4, side: "P", fuel: "LSMGO" },
+        { id: "v2-4-S", num: 4, side: "S", fuel: "LSMGO" }
+      ]}
+    ],
+    records: {}
+  };
+  save();
+}
+
+// 레코드 헬퍼
+function getRecord(date, tankId) { return (state.records[date] || {})[tankId] || null; }
+function getPrev(date, tankId) {
+  // 1) 오늘 기록에 prevLiter가 있으면 그 값 우선 사용
+  const today = (state.records[date] || {})[tankId];
+  if (today && today.prevLiter !== "" && today.prevLiter != null) {
+    return { date: "직접입력", currHeight: today.prevHeight, currLiter: today.prevLiter };
+  }
+  // 2) 과거 날짜에서 자동 로드
+  const dates = Object.keys(state.records).filter(d => d < date).sort();
+  for (let i = dates.length - 1; i >= 0; i--) {
+    const r = state.records[dates[i]][tankId];
+    if (r && r.currLiter !== "" && r.currLiter != null) return { date: dates[i], ...r };
+  }
+  return null;
+}
+function setRecord(date, tankId, rec) {
+  if (!state.records[date]) state.records[date] = {};
+  state.records[date][tankId] = rec;
+  save();
+}
+function sumEvents(arr) { return (arr || []).reduce((s, e) => s + (parseFloat(e.amount) || 0), 0); }
+
+function findTank(id) {
+  for (const v of state.vessels) {
+    const t = v.tanks.find(t => t.id === id);
+    if (t) return t;
+  }
+  return null;
+}
+function findVessel(id) { return state.vessels.find(v => v.tanks.some(t => t.id === id)); }
+
+// =========================================
+// 렌더
+// =========================================
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll(".tab-content").forEach(s => s.classList.add("hidden"));
+  const target = document.getElementById("tab-" + tab);
+  if (target) target.classList.remove("hidden");
+  document.querySelectorAll(".tab-btn").forEach(b => {
+    b.classList.toggle("tab-active", b.dataset.tab === tab);
+  });
+  if (tab === "home") renderHome();
+  if (tab === "history") renderHistory();
+  if (tab === "summary") renderSummary();
+}
+window.switchTab = switchTab;
+
+function renderHome() {
+  document.getElementById("header-date").textContent = dateLabel(currentDate);
+  const c = document.getElementById("vessels-container");
+  if (!state.vessels.length) {
+    c.innerHTML = '<div class="text-center text-gray-500 py-12">선박이 없어요. 설정에서 초기화해주세요.</div>';
+    return;
+  }
+  c.innerHTML = state.vessels.map(v => {
+    let total = 0, hasData = false;
+    v.tanks.forEach(t => {
+      const r = getRecord(currentDate, t.id);
+      // 금일 재고 우선, 없으면 전일 재고, 그것도 없으면 자동 로드된 과거 값
+      let liter = null;
+      if (r) {
+        if (r.currLiter !== "" && r.currLiter != null) liter = parseFloat(r.currLiter) || 0;
+        else if (r.prevLiter !== "" && r.prevLiter != null) liter = parseFloat(r.prevLiter) || 0;
+      }
+      if (liter == null) {
+        const prev = getPrev(currentDate, t.id);
+        if (prev && prev.currLiter !== "" && prev.currLiter != null) liter = parseFloat(prev.currLiter) || 0;
+      }
+      if (liter != null) { total += liter; hasData = true; }
+    });
+    return `
+      <section class="mb-5">
+        <div class="vessel-header">
+          <div>
+            <div class="name">🚢 ${v.name}</div>
+            <div class="meta">탱크 ${v.tanks.length}개 · ${dateLabel(currentDate)}</div>
+          </div>
+          <div class="total">
+            <div class="l">총 재고</div>
+            <div class="v">${hasData ? fmt(total) + " L" : "—"}</div>
+          </div>
+        </div>
+        ${v.tanks.map(t => renderTankCard(v, t)).join("")}
+      </section>`;
+  }).join("");
+}
+
+function renderTankCard(vessel, tank) {
+  const rec = getRecord(currentDate, tank.id);
+  const prev = getPrev(currentDate, tank.id);
+  const inT = rec ? sumEvents(rec.inEvents) : 0;
+  const outT = rec ? sumEvents(rec.outEvents) : 0;
+  const prevL = prev ? parseFloat(prev.currLiter) || 0 : 0;
+  const calcL = prevL + inT - outT;
+  const currL = rec ? parseFloat(rec.currLiter) : null;
+  const has = rec && rec.currLiter !== "" && rec.currLiter != null;
+  const fc = fuelClass(tank.fuel);
+  const k = tankKey(tank);
+  const maxL = tankMaxLiter(vessel.name, k);
+  const pct = (has && maxL > 0) ? Math.min(100, Math.max(0, (currL / maxL) * 100)) : 0;
+  const fillCls = pct >= 70 ? "high" : pct >= 30 ? "" : pct >= 10 ? "low" : "crit";
+  const sideHtml = tank.side === "-" ? "" : `<span class="side-${tank.side} ml-1">${tank.side}</span>`;
+  const diff = has ? (currL || 0) - calcL : 0;
+  const showWarn = has && Math.abs(diff) > 0.1 && (inT > 0 || outT > 0 || prev);
+
+  return `
+    <div class="tank-card ${fc}" data-tank-id="${tank.id}">
+      <div class="tank-card-body">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="tank-title">탱크 ${tank.num}${sideHtml}</div>
+            <div class="tank-meta">
+              <span class="fuel-chip ${fc}">${tank.fuel}</span>
+              ${maxL > 0 ? `<span class="ml-1">· 최대 ${fmt(maxL)}L</span>` : ''}
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="text-xs text-gray-400 font-semibold">금일 재고</div>
+            ${has
+              ? `<div><span class="curr-num">${fmt(currL)}</span><span class="text-xs text-gray-500 ml-1">L</span></div>${maxL > 0 ? `<div class="text-xs text-gray-400">${pct.toFixed(0)}% 충전</div>` : ''}`
+              : `<div class="curr-empty">탭하여 입력</div>`}
+          </div>
+        </div>
+        ${maxL > 0 ? `<div class="fill-bar"><div class="fill ${fillCls}" style="width:${pct}%"></div></div>` : ''}
+        <div class="io-grid">
+          <div class="io-col prev">
+            <div class="lbl">전일</div>
+            <div class="v ${prev ? '' : 'zero'}">${prev ? fmt(prevL) : "—"}</div>
+          </div>
+          <div class="io-col in">
+            <div class="lbl">입고</div>
+            <div class="v ${inT > 0 ? '' : 'zero'}">${inT > 0 ? "+" + fmt(inT) : "—"}</div>
+          </div>
+          <div class="io-col out">
+            <div class="lbl">출고</div>
+            <div class="v ${outT > 0 ? '' : 'zero'}">${outT > 0 ? "−" + fmt(outT) : "—"}</div>
+          </div>
+        </div>
+        ${showWarn ? `<div class="mt-2 text-xs text-orange-600 bg-orange-50 rounded px-2 py-1">⚠ 계산(${fmt(calcL)}L)과 실측(${fmt(currL)}L) 차이 ${fmt(diff)}L</div>` : ''}
+      </div>
+    </div>`;
+}
+
+// =========================================
+// 모달
+// =========================================
+function openTank(tankId) {
+  activeTankId = tankId;
+  const tank = findTank(tankId);
+  const vessel = findVessel(tankId);
+  if (!tank || !vessel) return;
+  const sideTxt = tank.side === "-" ? "" : ` · ${tank.side}`;
+  document.getElementById("md-title").textContent = `${vessel.name} · 탱크 ${tank.num}${sideTxt}`;
+  document.getElementById("md-sub").textContent = `${tank.fuel} · ${dateLabel(currentDate)}`;
+
+  const rec = getRecord(currentDate, tankId) || { inEvents: [], outEvents: [], currHeight: "", currLiter: "", prevHeight: "", prevLiter: "", note: "" };
+  const autoPrev = getPrev(currentDate, tankId);
+
+  // 전일 재고: 사용자가 직접 입력한 값 우선, 없으면 자동 로드 (placeholder만)
+  const prevHEl = document.getElementById("md-prev-h");
+  const prevLEl = document.getElementById("md-prev-l");
+  const autoLabel = document.getElementById("md-prev-auto");
+  if (rec.prevHeight || rec.prevLiter) {
+    prevHEl.value = rec.prevHeight ?? "";
+    prevLEl.value = rec.prevLiter ?? "";
+    autoLabel.textContent = "";
+  } else if (autoPrev) {
+    prevHEl.value = autoPrev.currHeight ?? "";
+    prevLEl.value = autoPrev.currLiter ?? "";
+    autoLabel.textContent = `· ${autoPrev.date.slice(5)} 자동 로드됨`;
+  } else {
+    prevHEl.value = "";
+    prevLEl.value = "";
+    autoLabel.textContent = "· 첫 입력입니다";
+  }
+
+  renderEventsList(rec);
+  document.getElementById("md-h").value = rec.currHeight ?? "";
+  document.getElementById("md-l").value = rec.currLiter ?? "";
+  document.getElementById("md-note").value = rec.note ?? "";
+  updateCalc();
+  document.getElementById("md-auto-note").style.display = "none";
+  document.getElementById("tank-modal").classList.add("show");
+}
+function closeTank() {
+  document.getElementById("tank-modal").classList.remove("show");
+  renderHome();
+}
+
+function renderEventsList(rec) {
+  const inHtml = (rec.inEvents || []).length === 0
+    ? '<div class="text-xs text-gray-400 text-center py-2">기록된 입고 없음</div>'
+    : rec.inEvents.map((e, i) => `
+      <div class="ev-item in">
+        <div>
+          <div class="amt">+${fmt(e.amount)} L</div>
+          <div class="reason">${e.reason}${e.memo ? " · " + e.memo : ""}</div>
+        </div>
+        <button data-del-in="${i}" class="del">삭제</button>
+      </div>`).join("");
+  const outHtml = (rec.outEvents || []).length === 0
+    ? '<div class="text-xs text-gray-400 text-center py-2">기록된 출고 없음</div>'
+    : rec.outEvents.map((e, i) => `
+      <div class="ev-item out">
+        <div>
+          <div class="amt">−${fmt(e.amount)} L</div>
+          <div class="reason">${e.reason}${e.memo ? " · " + e.memo : ""}</div>
+        </div>
+        <button data-del-out="${i}" class="del">삭제</button>
+      </div>`).join("");
+  document.getElementById("md-in-list").innerHTML = inHtml;
+  document.getElementById("md-out-list").innerHTML = outHtml;
+  document.getElementById("md-in-total-chip").textContent = "+" + fmt(sumEvents(rec.inEvents)) + " L";
+  document.getElementById("md-out-total-chip").textContent = "−" + fmt(sumEvents(rec.outEvents)) + " L";
+}
+
+function updateCalc() {
+  // 모달의 prev 입력값 우선
+  const prevLEl = document.getElementById("md-prev-l");
+  const prevL = parseFloat(prevLEl.value) || 0;
+  const rec = getRecord(currentDate, activeTankId) || { inEvents: [], outEvents: [] };
+  const calc = prevL + sumEvents(rec.inEvents) - sumEvents(rec.outEvents);
+  document.getElementById("md-calc").textContent = fmt(calc);
+}
+
+// =========================================
+// 이벤트 모달
+// =========================================
+let evReason = "";
+function openEvent(type) {
+  evType = type;
+  // 헤더 색상
+  const header = document.getElementById("ev-header");
+  header.className = "ev-header " + type;
+  document.getElementById("ev-icon").textContent = type === "in" ? "➕" : "➖";
+  document.getElementById("ev-title").textContent = type === "in" ? "입고 이벤트 추가" : "출고 이벤트 추가";
+  // 추가 버튼 색
+  const confirmBtn = document.getElementById("ev-save");
+  confirmBtn.className = "ev-confirm " + type;
+  // 사유 칩 렌더
+  const reasons = type === "in" ? IN_REASONS : OUT_REASONS;
+  evReason = reasons[0]; // 기본 첫번째
+  const chips = document.getElementById("ev-reasons");
+  chips.innerHTML = reasons.map((r, i) => `
+    <div class="reason-chip ${i === 0 ? 'active ' + type : ''}" data-reason="${r}">${r}</div>
+  `).join("");
+  // 입력 초기화
+  document.getElementById("ev-amt").value = "";
+  document.getElementById("ev-memo").value = "";
+  document.getElementById("event-modal").classList.add("show");
+  // 자동 포커스
+  setTimeout(() => document.getElementById("ev-amt").focus(), 100);
+}
+function closeEvent() { document.getElementById("event-modal").classList.remove("show"); }
+
+// =========================================
+// 이력 / 합계
+// =========================================
+function renderHistory() {
+  const today = todayStr();
+  const fromEl = document.getElementById("hist-from");
+  const toEl = document.getElementById("hist-to");
+  if (!fromEl.value) fromEl.value = addDays(today, -7);
+  if (!toEl.value) toEl.value = today;
+  refreshHistory();
+}
+function refreshHistory() {
+  const from = document.getElementById("hist-from").value;
+  const to = document.getElementById("hist-to").value;
+  const list = document.getElementById("hist-list");
+  const dates = Object.keys(state.records).filter(d => d >= from && d <= to).sort().reverse();
+  if (!dates.length) { list.innerHTML = '<div class="text-center text-gray-500 py-8">기록 없음</div>'; return; }
+  list.innerHTML = dates.map(d => {
+    let inT = 0, outT = 0;
+    const recs = state.records[d];
+    for (const tid in recs) { inT += sumEvents(recs[tid].inEvents); outT += sumEvents(recs[tid].outEvents); }
+    return `
+      <div class="bg-white rounded-xl p-3 mb-2 flex justify-between cursor-pointer" data-jump-date="${d}">
+        <div>
+          <div class="font-bold">${dateLabel(d)}</div>
+          <div class="text-xs text-gray-500">탱크 ${Object.keys(recs).length}개</div>
+        </div>
+        <div class="text-right text-xs">
+          <div class="text-green-700">+${fmt(inT)}L</div>
+          <div class="text-red-700">-${fmt(outT)}L</div>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+function renderSummary() {
+  const dates = Object.keys(state.records).sort().reverse();
+  const fuelSum = {}, vSum = {};
+  for (const v of state.vessels) {
+    vSum[v.name] = 0;
+    for (const t of v.tanks) {
+      let latest = null;
+      for (const d of dates) {
+        const r = (state.records[d] || {})[t.id];
+        if (!r) continue;
+        // 금일 재고 우선, 없으면 전일 재고
+        if (r.currLiter !== "" && r.currLiter != null) {
+          latest = parseFloat(r.currLiter) || 0; break;
+        }
+        if (r.prevLiter !== "" && r.prevLiter != null) {
+          latest = parseFloat(r.prevLiter) || 0; break;
+        }
+      }
+      if (latest != null) {
+        fuelSum[t.fuel] = (fuelSum[t.fuel] || 0) + latest;
+        vSum[v.name] += latest;
+      }
+    }
+  }
+  document.getElementById("sum-fuel").innerHTML = Object.keys(fuelSum).length === 0
+    ? '<div class="text-gray-400 text-center py-4">데이터 없음</div>'
+    : Object.entries(fuelSum).sort().map(([f, t]) => `
+      <div class="flex justify-between border-b py-2 last:border-0">
+        <span class="fuel-chip ${fuelClass(f)}">${f}</span>
+        <span class="font-bold">${fmt(t)} L</span>
+      </div>`).join("");
+  document.getElementById("sum-vessel").innerHTML = Object.entries(vSum).map(([n, t]) => `
+    <div class="flex justify-between border-b py-2 last:border-0">
+      <span class="font-bold">🚢 ${n}</span>
+      <span class="font-bold">${fmt(t)} L</span>
+    </div>`).join("");
+}
+
+// =========================================
+// 엑셀 / JSON
+// =========================================
+function exportXlsx(from, to) {
+  const dates = Object.keys(state.records).sort();
+  const filtered = (from && to) ? dates.filter(d => d >= from && d <= to) : dates;
+  const rows = [["날짜","선박","탱크","사이드","유종","전일(L)","입고(L)","출고(L)","금일(L)","높이(cm)","비고"]];
+  for (const d of filtered) {
+    for (const v of state.vessels) {
+      for (const t of v.tanks) {
+        const rec = (state.records[d] || {})[t.id];
+        if (!rec) continue;
+        const prev = getPrev(d, t.id);
+        rows.push([d, v.name, t.num, t.side, t.fuel,
+          prev ? parseFloat(prev.currLiter) || 0 : 0,
+          sumEvents(rec.inEvents), sumEvents(rec.outEvents),
+          rec.currLiter, rec.currHeight, rec.note || ""]);
+      }
+    }
+  }
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "유류재고");
+  XLSX.writeFile(wb, `유류재고_${(from && to) ? from+"_"+to : todayStr()}.xlsx`);
+}
+
+// =========================================
+// 이벤트 바인딩 (한 곳에 모음)
+// =========================================
+function bindEvents() {
+  // 탭
+  // 탭 (이벤트 위임 — 자식 클릭에도 동작)
+  document.querySelector(".tab-bar").addEventListener("click", (e) => {
+    const btn = e.target.closest(".tab-btn");
+    if (btn && btn.dataset.tab) switchTab(btn.dataset.tab);
+  });
+  // 날짜
+  document.getElementById("btn-prev").addEventListener("click", () => { currentDate = addDays(currentDate, -1); renderHome(); });
+  document.getElementById("btn-next").addEventListener("click", () => { currentDate = addDays(currentDate, 1); renderHome(); });
+  document.getElementById("btn-today").addEventListener("click", () => { currentDate = todayStr(); renderHome(); });
+  document.getElementById("btn-today-icon").addEventListener("click", () => { currentDate = todayStr(); renderHome(); });
+  // 탱크 카드 클릭 (이벤트 위임)
+  document.getElementById("vessels-container").addEventListener("click", (e) => {
+    const card = e.target.closest(".tank-card");
+    if (card && card.dataset.tankId) openTank(card.dataset.tankId);
+  });
+  // 모달 닫기
+  document.getElementById("md-close").addEventListener("click", closeTank);
+  document.getElementById("tank-modal").addEventListener("click", (e) => {
+    if (e.target.id === "tank-modal") closeTank();
+  });
+  // 이벤트 추가 버튼
+  document.getElementById("md-add-in").addEventListener("click", () => openEvent("in"));
+  document.getElementById("md-add-out").addEventListener("click", () => openEvent("out"));
+  // 이벤트 삭제 (위임)
+  document.getElementById("md-in-list").addEventListener("click", (e) => {
+    const idx = e.target.dataset.delIn;
+    if (idx == null) return;
+    const rec = getRecord(currentDate, activeTankId);
+    rec.inEvents.splice(parseInt(idx), 1);
+    setRecord(currentDate, activeTankId, rec);
+    renderEventsList(rec); updateCalc();
+  });
+  document.getElementById("md-out-list").addEventListener("click", (e) => {
+    const idx = e.target.dataset.delOut;
+    if (idx == null) return;
+    const rec = getRecord(currentDate, activeTankId);
+    rec.outEvents.splice(parseInt(idx), 1);
+    setRecord(currentDate, activeTankId, rec);
+    renderEventsList(rec); updateCalc();
+  });
+  // 자동 환산 헬퍼 (높이 → 리터)
+  function autoConvert(srcId, dstId, noteId) {
+    const cm = parseInt(document.getElementById(srcId).value);
+    const tank = findTank(activeTankId);
+    const vessel = findVessel(activeTankId);
+    const note = noteId ? document.getElementById(noteId) : null;
+    if (!tank || !vessel || isNaN(cm)) {
+      if (note) { note.style.display = "none"; }
+      return;
+    }
+    const k = tankKey(tank);
+    const liter = lookupLiter(vessel.name, k, cm);
+    if (liter == null) {
+      if (note) {
+        note.style.display = "flex";
+        note.className = "auto-note warn";
+        note.textContent = "⚠ 환산 테이블 없음 (cm 범위 밖)";
+      }
+      return;
+    }
+    document.getElementById(dstId).value = liter;
+    if (note) {
+      note.style.display = "flex";
+      note.className = "auto-note";
+      note.textContent = `📐 ${cm}cm → ${fmt(liter)}L (자동 환산됨)`;
+    }
+  }
+
+  // 전일 높이 → 리터 자동
+  document.getElementById("md-prev-h").addEventListener("input", () => {
+    autoConvert("md-prev-h", "md-prev-l", null);
+    updateCalc();
+  });
+  document.getElementById("md-prev-l").addEventListener("input", updateCalc);
+
+  // 금일 높이 → 리터 자동
+  document.getElementById("md-h").addEventListener("input", () => {
+    autoConvert("md-h", "md-l", "md-auto-note");
+  });
+
+  // 이 날 기록 모두 삭제
+  document.getElementById("md-delete").addEventListener("click", () => {
+    if (!activeTankId) return;
+    const tank = findTank(activeTankId);
+    const vessel = findVessel(activeTankId);
+    if (!confirm(`${vessel.name} · 탱크 ${tank.num}${tank.side === '-' ? '' : ' ' + tank.side}\n\n${dateLabel(currentDate)} 기록을 모두 삭제할까요?\n(전일/입고/출고/금일재고/메모 전부)`)) return;
+    if (state.records[currentDate]) {
+      delete state.records[currentDate][activeTankId];
+      if (Object.keys(state.records[currentDate]).length === 0) {
+        delete state.records[currentDate];
+      }
+      save();
+    }
+    closeTank();
+  });
+  // 모달 저장
+  document.getElementById("md-save").addEventListener("click", () => {
+    const ph = document.getElementById("md-prev-h").value;
+    const pl = document.getElementById("md-prev-l").value;
+    const h = document.getElementById("md-h").value;
+    const l = document.getElementById("md-l").value;
+    const n = document.getElementById("md-note").value;
+    const rec = getRecord(currentDate, activeTankId) || { inEvents: [], outEvents: [] };
+    rec.prevHeight = ph;
+    rec.prevLiter = pl;
+    rec.currHeight = h;
+    rec.currLiter = l;
+    rec.note = n;
+    setRecord(currentDate, activeTankId, rec);
+    closeTank();
+  });
+  // 이벤트 모달
+  document.getElementById("ev-cancel").addEventListener("click", closeEvent);
+  document.getElementById("event-modal").addEventListener("click", (e) => {
+    if (e.target.id === "event-modal") closeEvent();
+  });
+  // 사유 칩 클릭 (위임)
+  document.getElementById("ev-reasons").addEventListener("click", (e) => {
+    const chip = e.target.closest(".reason-chip");
+    if (!chip) return;
+    document.querySelectorAll(".reason-chip").forEach(c => {
+      c.classList.remove("active", "in", "out");
+    });
+    chip.classList.add("active", evType);
+    evReason = chip.dataset.reason;
+  });
+  document.getElementById("ev-save").addEventListener("click", () => {
+    const amt = parseFloat(document.getElementById("ev-amt").value);
+    const memo = document.getElementById("ev-memo").value;
+    if (!amt || amt <= 0) { alert("수량을 입력하세요"); return; }
+    const rec = getRecord(currentDate, activeTankId) || { inEvents: [], outEvents: [], currHeight: "", currLiter: "" };
+    if (!rec.inEvents) rec.inEvents = [];
+    if (!rec.outEvents) rec.outEvents = [];
+    const ev = { amount: amt, reason: evReason, memo, ts: new Date().toISOString() };
+    if (evType === "in") rec.inEvents.push(ev); else rec.outEvents.push(ev);
+    setRecord(currentDate, activeTankId, rec);
+    renderEventsList(rec); updateCalc();
+    closeEvent();
+  });
+  // 이력
+  document.getElementById("hist-from").addEventListener("change", refreshHistory);
+  document.getElementById("hist-to").addEventListener("change", refreshHistory);
+  document.getElementById("hist-list").addEventListener("click", (e) => {
+    const card = e.target.closest("[data-jump-date]");
+    if (card) { currentDate = card.dataset.jumpDate; switchTab("home"); }
+  });
+  document.getElementById("hist-export").addEventListener("click", () => {
+    exportXlsx(document.getElementById("hist-from").value, document.getElementById("hist-to").value);
+  });
+  // 설정
+  document.getElementById("btn-export-xlsx").addEventListener("click", () => {
+    if (Object.keys(state.records).length === 0) { alert("내보낼 데이터 없음"); return; }
+    exportXlsx(null, null);
+  });
+  document.getElementById("btn-export-json").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `fuel-backup_${todayStr()}.json`;
+    a.click();
+  });
+  document.getElementById("btn-import-json").addEventListener("click", () => document.getElementById("json-input").click());
+  document.getElementById("json-input").addEventListener("change", (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = (ev) => {
+      try {
+        const d = JSON.parse(ev.target.result);
+        if (!d.vessels || !d.records) throw new Error("형식 오류");
+        if (!confirm("기존 데이터 덮어쓰기 OK?")) return;
+        state = d; save(); renderHome(); alert("✅ 완료");
+      } catch (err) { alert("실패: " + err.message); }
+    };
+    r.readAsText(f);
+    e.target.value = "";
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    if (!confirm("⚠ 모든 데이터 삭제 + 기본 선박으로 초기화. 계속?")) return;
+    if (!confirm("⚠ 정말 복구 안 됩니다. 진짜?")) return;
+    localStorage.removeItem(STORAGE_KEY);
+    seedDefault();
+    renderHome();
+    alert("✅ 초기화 완료");
+  });
+}
+
+// =========================================
+// 🔒 PIN 로그인
+// =========================================
+const PIN_KEY = "fuel_inventory_pin";
+let pinBuffer = "";
+let pinMode = "verify";
+let pinTempNew = "";
+
+function getPin() { return localStorage.getItem(PIN_KEY) || null; }
+function setPin(p) { localStorage.setItem(PIN_KEY, p); }
+
+function showLock(mode) {
+  pinMode = mode || "verify";
+  pinBuffer = ""; pinTempNew = "";
+  updatePinDisplay();
+  const t = document.getElementById("lock-title");
+  const s = document.getElementById("lock-sub");
+  if (mode === "set") { t.textContent = "PIN 설정"; s.textContent = "사용할 PIN 4자리"; }
+  else if (mode === "change-old") { t.textContent = "현재 PIN 입력"; s.textContent = "변경 전 본인 확인"; }
+  else { t.textContent = "PIN 입력"; s.textContent = "4자리 숫자를 입력하세요"; }
+  setPinMsg("");
+  document.getElementById("lock-screen").classList.remove("hidden");
+}
+function hideLock() { document.getElementById("lock-screen").classList.add("hidden"); }
+function updatePinDisplay() {
+  document.querySelectorAll("#pin-display .pin-dot").forEach((d, i) => {
+    d.classList.toggle("filled", i < pinBuffer.length);
+  });
+}
+function shakePin() {
+  const el = document.getElementById("pin-display");
+  el.classList.add("shake");
+  setTimeout(() => el.classList.remove("shake"), 400);
+}
+function setPinMsg(text, isError) {
+  const m = document.getElementById("pin-msg");
+  m.textContent = text;
+  m.classList.toggle("error", !!isError);
+}
+function onPinComplete() {
+  const t = document.getElementById("lock-title");
+  const s = document.getElementById("lock-sub");
+  if (pinMode === "verify") {
+    if (pinBuffer === getPin()) hideLock();
+    else { shakePin(); setPinMsg("PIN이 틀렸습니다", true); pinBuffer = ""; setTimeout(updatePinDisplay, 400); }
+  } else if (pinMode === "set") {
+    pinTempNew = pinBuffer; pinBuffer = ""; pinMode = "set-confirm";
+    t.textContent = "PIN 확인"; s.textContent = "한 번 더 입력"; setPinMsg(""); updatePinDisplay();
+  } else if (pinMode === "set-confirm") {
+    if (pinBuffer === pinTempNew) { setPin(pinTempNew); hideLock(); alert("✅ PIN 설정 완료"); }
+    else { shakePin(); setPinMsg("일치하지 않습니다", true); pinBuffer = ""; pinTempNew = ""; pinMode = "set"; t.textContent = "PIN 설정"; setTimeout(updatePinDisplay, 400); }
+  } else if (pinMode === "change-old") {
+    if (pinBuffer === getPin()) { pinBuffer = ""; pinMode = "change-new"; t.textContent = "새 PIN 입력"; s.textContent = "새로 사용할 4자리"; setPinMsg(""); updatePinDisplay(); }
+    else { shakePin(); setPinMsg("현재 PIN이 틀렸습니다", true); pinBuffer = ""; setTimeout(updatePinDisplay, 400); }
+  } else if (pinMode === "change-new") {
+    pinTempNew = pinBuffer; pinBuffer = ""; pinMode = "change-confirm";
+    t.textContent = "새 PIN 확인"; setPinMsg(""); updatePinDisplay();
+  } else if (pinMode === "change-confirm") {
+    if (pinBuffer === pinTempNew) { setPin(pinTempNew); hideLock(); alert("✅ PIN 변경 완료"); }
+    else { shakePin(); setPinMsg("일치하지 않습니다", true); pinBuffer = ""; pinTempNew = ""; pinMode = "change-new"; t.textContent = "새 PIN 입력"; setTimeout(updatePinDisplay, 400); }
+  }
+}
+function bindLockEvents() {
+  document.querySelectorAll(".key").forEach(k => {
+    k.addEventListener("click", () => {
+      const v = k.dataset.k;
+      if (v === "del") { pinBuffer = pinBuffer.slice(0, -1); updatePinDisplay(); return; }
+      if (pinBuffer.length >= 4) return;
+      pinBuffer += v;
+      updatePinDisplay();
+      if (pinBuffer.length === 4) setTimeout(onPinComplete, 150);
+    });
+  });
+  document.getElementById("btn-change-pin").addEventListener("click", () => {
+    if (getPin()) showLock("change-old"); else showLock("set");
+  });
+  document.getElementById("btn-lock-now").addEventListener("click", () => {
+    if (getPin()) showLock("verify"); else { alert("먼저 PIN을 설정하세요"); showLock("set"); }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (document.getElementById("lock-screen").classList.contains("hidden")) return;
+    if (/^[0-9]$/.test(e.key)) {
+      if (pinBuffer.length >= 4) return;
+      pinBuffer += e.key; updatePinDisplay();
+      if (pinBuffer.length === 4) setTimeout(onPinComplete, 150);
+    } else if (e.key === "Backspace") {
+      pinBuffer = pinBuffer.slice(0, -1); updatePinDisplay();
+    }
+  });
+}
+
+// 부팅
+if (!load() || state.vessels.length === 0) seedDefault();
+bindEvents();
+bindLockEvents();
+renderHome();
+showLock(getPin() ? "verify" : "set");
+console.log("✅ 유류재고 앱 v3.6 로드 완료 (PIN 잠금)");
+</script>
+</body>
+</html>
